@@ -205,7 +205,8 @@ const M = {
       diffuseColor.rgb *= 1. - .2*creases(p,q); diffuseColor.rgb *= mix(vec3(1.), vec3(1.06,.93,.9), smoothstep(.1,-.6,q.y));`,
     rough: SKIN.rough,
   }),
-  hair: mat(0xffffff, 0.58, 0, { vertexColors: true, side: THREE.DoubleSide }), scalp: mat(0x120a06, 0.9), nail: mat(0xdba78c, 0.3),
+  hair: mat(0xffffff, 0.5, 0, { vertexColors: true, anisotropy: 0.6, specularIntensity: 0.6 }), // highlights stretch along each strand
+  nail: mat(0xdba78c, 0.3),
   leather: surface(mat(0x111114, 0.36, 0, { side: THREE.DoubleSide }), LEATHER),
   boot: surface(mat(0x2a1a10, 0.4), LEATHER), strap: surface(mat(0x4a2413, 0.5, 0, { side: THREE.DoubleSide }), LEATHER),
   denim: surface(mat(0x26314f, 0.9), {
@@ -259,6 +260,7 @@ function scatter(parent, geo, material, items) {
   });
   mesh.castShadow = mesh.receiveShadow = true;
   parent.add(mesh);
+  return mesh;
 }
 function add(parent, geo, material, x = 0, y = 0, z = 0) {
   const m = new THREE.Mesh(geo, material);
@@ -621,7 +623,7 @@ add(torso, new THREE.TorusGeometry(0.066, 0.006, 10, 48).rotateX(Math.PI / 2 + 0
   scatter(torso, new THREE.BoxGeometry(0.007, 0.0016, 0.004), M.steel, teeth);
 }
 add(torso, new THREE.TorusGeometry(0.152, 0.018, 10, 48).rotateX(Math.PI / 2), M.black, 0, 0.055).scale.z = 0.72;
-add(torso, new THREE.CylinderGeometry(0.05, 0.06, 0.16, 24), M.skin, 0, 0.56, 0.005);
+add(torso, new THREE.CylinderGeometry(0.05, 0.06, 0.2, 40), M.skin, 0, 0.58, -0.008).rotation.x = 0.1;
 
 bass.position.set(-0.19, -0.06, 0.2);
 bass.rotation.set(-0.1, -0.16, 0.36);
@@ -651,6 +653,9 @@ const EYE = [3.15, 11.85, 5.95];
 const lips = (x, y, z) => Math.min( // distance to the red of the lips
   bar(x, y, z, [0, 5.72, 8.8], [0.55, 5.86, 8.78], 0.33, 0.33), bar(x, y, z, [0.55, 5.86, 8.78], [1.45, 5.66, 8.35], 0.33, 0.27), bar(x, y, z, [1.45, 5.66, 8.35], [2.45, 5.32, 7.45], 0.27, 0.1),
   bar(x, y, z, [0, 4.82, 8.72], [1.1, 4.88, 8.45], 0.46, 0.4), bar(x, y, z, [1.1, 4.88, 8.45], [2.35, 5.26, 7.45], 0.4, 0.1));
+const ridge = (n, pts) => { const c = new THREE.CatmullRomCurve3(pts.map(q => V(...q))).getPoints(n).map(q => q.toArray()); return c.slice(1).map((q, i) => [c[i], q]); };
+const EAR_RIM = ridge(14, [[0.1, 10.7, -0.15], [0.25, 11.7, 0.35], [0.3, 12.8, 0.05], [0.32, 13.35, -0.8], [0.32, 13, -1.8], [0.3, 11.9, -2.45], [0.28, 10.6, -2.4], [0.2, 9.4, -1.75]]);
+const EAR_FOLD = ridge(8, [[0.12, 12.5, -0.75], [0.2, 11.7, -1.45], [0.22, 10.7, -1.6], [0.2, 9.8, -1.2], [0.2, 9.45, -0.6]]);
 function headField(X, y, z) {
   const x = Math.abs(X + 0.1 * Math.sin(y * 0.45)), b = (a, c, ra, rb) => bar(x, y, z, a, c, ra, rb), o = (c, r) => egg(x, y, z, c, r);
   let v = o([0, 14.2, -1.2], [7.6, 9.3, 9.4]);                             // cranium
@@ -682,9 +687,17 @@ function headField(X, y, z) {
   v = melt(v, b([1.95, 12.35, 6.9], [4.3, 12.35, 6.5], 0.26, 0.2), 0.35);   // upper lid fold
   v = carve(v, egg(x, y - 0.1 * (x - EYE[0]), z, [EYE[0], EYE[1] - 0.12, 7.4], [1.36, 0.36, 1.1]), 0.1);
   }
-  if (z > 3 || x < 5) return v;
-  const ex = x - 7.5 - 0.25 * (-0.9 - z), ear = egg(ex, y - 0.25 * (z + 0.9), z, [0, 10.7, -1.1], [0.55, 3, 1.75]);
-  v = melt(v, carve(ear, egg(ex, y, z, [0.65, 11, -0.9], [0.5, 1.9, 1]), 0.3), 0.4);
+  if (z > 3 || x < 5 || y < 5.5 || y > 16) return v;
+  const ex = x - 7.45 + 0.32 * (z + 0.3), e = (c, r) => egg(ex, y, z, c, r), t = (a, c, ra, rb) => bar(ex, y, z, a, c, ra, rb); // ear, flaring away from the head toward the back
+  let ear = melt(e([0, 10.9, -1], [0.42, 2.5, 1.6]), e([0.05, 8.5, -0.45], [0.36, 0.95, 0.75]), 0.5);
+  ear = carve(ear, e([0.55, 11, -1], [0.42, 1.95, 1.15]), 0.25);
+  let rim = 9, fold = 9; // join each ridge first, then blend it in once, or the overlaps bead up
+  for (const [a, c] of EAR_RIM) rim = Math.min(rim, t(a, c, 0.25, 0.25));
+  for (const [a, c] of EAR_FOLD) fold = Math.min(fold, t(a, c, 0.2, 0.2));
+  ear = melt(melt(ear, rim, 0.25), fold, 0.4);
+  ear = carve(ear, e([0.25, 10.45, -0.6], [0.5, 0.75, 0.6]), 0.2);
+  ear = melt(ear, e([0.12, 10.2, 0.2], [0.3, 0.5, 0.3]), 0.2);
+  v = melt(v, ear, 0.45);
   return v;
 }
 // Walk outward from a point inside the head until reaching the skin. All in metres.
@@ -698,13 +711,20 @@ function reachSkin(from, dir) {
   return q.divideScalar(100);
 }
 const skull = d => reachSkin(V(0, 0.112, 0), d.clone().normalize());
+// Clipper-short sides: 0 on bare skin, 1 on the scalp. Takes centimetres; the hairline height depends on how far back you are.
+const HAIRLINE = [[-9, 3.5], [-4.2, 4.5], [-3, 9], [0.4, 9], [1.7, 9.6], [2.3, 13], [5.2, 16.5], [6.4, 18.8], [20, 18.8]];
+function buzzed(x, y, z) {
+  if (Math.abs(x) > 6.6 && ((z + 0.9) / 2.3) ** 2 + ((y - 10.6) / 3.1) ** 2 < 1) return 0; // ears
+  const i = HAIRLINE.findIndex(q => q[0] > z), [z0, y0] = HAIRLINE[Math.max(0, i - 1)], [z1, y1] = HAIRLINE[Math.max(1, i)];
+  return THREE.MathUtils.smoothstep(y - lerp(y0, y1, (z - z0) / (z1 - z0)) + 0.5 * N3(x * 1.5, y * 1.5, z * 1.5), -0.2, 0.7);
+}
 const beardMask = ({ x, y, z }) => { // 1 where the goatee and moustache grow
   const ax = Math.abs(x), e = (cx, cy, sx, sy) => Math.exp(-(((ax - cx) / sx) ** 2) - ((y - cy) / sy) ** 2);
   return lips(ax * 100, y * 100, z * 100) < 0.06 ? 0 : THREE.MathUtils.clamp(1.5 * e(0, 0.014, 0.02, 0.015) + 1.35 * e(0.013, 0.0675, 0.013, 0.004) + 1.1 * e(0.0285, 0.046, 0.004, 0.016) + e(0, 0.038, 0.005, 0.007) - 0.15, 0, 1);
 };
 {
   const col = [], tone = new THREE.Color(), mix = (r, g, b, t) => tone.lerp(new THREE.Color(r, g, b), Math.min(1, Math.max(0, t)));
-  const skin = skinOver(headField, 0.16, [-8.8, -1.2, -5], [112, 160, 106], (v, g) => {
+  const skin = skinOver(headField, 0.16, [-8.8, -1.2, -11.4], [112, 160, 146], (v, g) => {
     const ax = Math.abs(v.x), at = (cx, cy, sx, sy) => v.z > 3 ? Math.exp(-(((ax - cx) / sx) ** 2) - ((v.y - cy) / sy) ** 2) : 0, m = v.clone().divideScalar(100);
     tone.setRGB(1, 1, 1);
     mix(1.08, 0.74, 0.66, 0.6 * (at(4.3, 8.7, 2, 1.6) + at(0, 8.6, 1.5, 1.2)));                                    // flush: cheeks, nose
@@ -713,6 +733,7 @@ const beardMask = ({ x, y, z }) => { // 1 where the goatee and moustache grow
     mix(0.36, 0.27, 0.23, 0.6 * (v.z > 3 ? beardMask(m) : 0));
     mix(0.82, 0.43, 0.4, 0.85 * THREE.MathUtils.smoothstep(0.1 - lips(ax, v.y, v.z), 0, 0.12));
     mix(0.35, 0.2, 0.17, 0.8 * at(3.15, 12.1, 1.4, 0.12));                                                      // lash line
+    mix(0.3, 0.25, 0.25, 0.85 * buzzed(v.x, v.y, v.z));
     let open = 1; // how much open space is in front of this point: darkens nostrils, eye corners, the lip line
     for (const [d, w] of [[0.25, 0.4], [0.7, 0.35], [1.6, 0.25]]) open -= w * (1 - THREE.MathUtils.clamp(headField(v.x + g.x * d, v.y + g.y * d, v.z + g.z * d) / d, 0, 1));
     const o = 0.18 + 0.82 * Math.min(1, open * 1.15);
@@ -726,9 +747,12 @@ const beardMask = ({ x, y, z }) => { // 1 where the goatee and moustache grow
   const whiskers = [], stubble = [];
   const corner = i => V().fromArray(skin.pos, i * 3).divideScalar(100), faces = [];
   for (let i = 0; i < skin.idx.length; i += 3) { const k = skin.idx[i] * 3; if (skin.pos[k + 2] > 1.5 && skin.pos[k + 1] < 15) faces.push(i); }
+  const onSkin = f => { // a random point on one triangle
+    const u = Math.sqrt(Math.random()), w = Math.random();
+    return corner(skin.idx[f]).multiplyScalar(1 - u).addScaledVector(corner(skin.idx[f + 1]), u * (1 - w)).addScaledVector(corner(skin.idx[f + 2]), u * w);
+  };
   for (let tries = 0; tries < 42000; tries++) {
-    const f = faces[Math.floor(Math.random() * faces.length)], u = Math.sqrt(Math.random()), w = Math.random();
-    const q = corner(skin.idx[f]).multiplyScalar(1 - u).addScaledVector(corner(skin.idx[f + 1]), u * (1 - w)).addScaledVector(corner(skin.idx[f + 2]), u * w), ax = Math.abs(q.x);
+    const q = onSkin(faces[Math.floor(Math.random() * faces.length)]), ax = Math.abs(q.x);
     const arch = 0.1375 + 0.004 * Math.sin((ax - 0.01) * 75) - 0.35 * Math.max(0, ax - 0.04), brow = ax > 0.008 && ax < 0.053 ? Math.exp(-(((q.y - arch) / (0.0042 - 0.06 * Math.max(0, ax - 0.02))) ** 2)) : 0;
     const beard = beardMask(q), jaw = q.y < 0.07 + 0.35 * (ax - 0.03) && lips(ax * 100, q.y * 100, q.z * 100) > 0.15;
     if (brow > 0.25 && Math.random() < brow) whiskers.push([q, V(-Math.sign(q.x) * 0.2, 0, 1), V(0.8, rand(0.006, 0.01), 0.8), V(Math.sign(q.x), ax < 0.018 ? 0.9 : 0.12, 0.1)]);
@@ -740,6 +764,14 @@ const beardMask = ({ x, y, z }) => { // 1 where the goatee and moustache grow
   const strand = new THREE.ConeGeometry(0.00028, 1, 3).translate(0, 0.45, 0);
   scatter(head, strand, M.beard, whiskers);
   scatter(head, strand, M.beard, stubble);
+  const buzz = [];
+  for (let tries = 0; tries < 60000; tries++) {
+    const f = Math.floor(Math.random() * skin.idx.length / 3) * 3, q = onSkin(f);
+    if (Math.random() > buzzed(q.x * 100, q.y * 100, q.z * 100)) continue;
+    const grow = V().fromArray(skin.nor, skin.idx[f] * 3).add(V(rand(-0.3, 0.3), -0.7, -0.6));
+    buzz.push([q, V(0.3, 0.2, 1).cross(grow), V(0.7, rand(0.0011, 0.002), 0.7), grow]);
+  }
+  scatter(head, new THREE.ConeGeometry(0.0003, 1, 3, 1, true).translate(0, 0.45, 0), M.beard, buzz).castShadow = false;
 }
 for (const s of [-1, 1]) {
   const lens = new THREE.Group();
@@ -748,7 +780,7 @@ for (const s of [-1, 1]) {
   head.add(lens);
   add(lens, new THREE.SphereGeometry(0.027, 40, 24), M.lens).scale.set(1, 0.92, 0.12);
   add(lens, new THREE.TorusGeometry(0.027, 0.0012, 10, 56), M.chrome).scale.y = 0.92;
-  add(head, new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V(s * 0.0595, 0.121, 0.0885), V(s * 0.0685, 0.122, 0.06), V(s * 0.0755, 0.123, 0.0)]), 12, 0.0013, 6), M.chrome);
+  add(head, new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V(s * 0.0595, 0.121, 0.0885), V(s * 0.0685, 0.122, 0.06), V(s * 0.0745, 0.1255, 0.0)]), 12, 0.0013, 6), M.chrome);
 }
 add(head, new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V(-0.0075, 0.121, 0.0985), V(0, 0.1245, 0.1035), V(0.0075, 0.121, 0.0985)]), 10, 0.0014, 6), M.chrome);
 { // bandana: hugs the skull, with twisted-cloth folds
@@ -758,36 +790,50 @@ add(head, new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V(-0.0075, 0.121, 0
     v.copy(reachSkin(V(0, y, -0.012), V(n.x, 0, n.z))).addScaledVector(n, 0.0035 + 0.0016 * Math.sin(y * 900 + 5 * N3(n.x * 3, y * 40, n.z * 3)));
   }), M.red);
 }
-add(head, new THREE.SphereGeometry(0.1, 32, 24), M.scalp, 0, 0.142, -0.018).scale.set(0.77, 0.934, 0.93); // under the locks
 
-const locks = [];
-for (let i = 0; i < 480; i++) {
-  const az = rand(-Math.PI, Math.PI), front = Math.abs(az) < 0.95; // az 0 = face
-  const el = front ? rand(0.95, 1.5) : rand(0.1, 1.5);
-  const out = V(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el));
-  // Fringe locks sweep to the side so the face stays visible.
-  const root = skull(out);
-  const fall = front ? V(Math.sign(az) * 0.9, 0, 0.1).normalize() : V(Math.sin(az), 0, Math.cos(az));
-  const len = rand(0.24, 0.4), wave = rand(-0.02, 0.02);
-  const lift = rand(1.03, 1.12), over = k => skull(out.clone().lerp(fall, k)).multiplyScalar(lift).sub(root).add(V(0, 0.112 * (1 - lift), 0)); // lies on the skull, then hangs
-  const edge = over(0.92);
-  const pts = [V(0, 0), over(0.3), over(0.62), edge, ...[0.4, 0.72, 1].map((k, n) => edge.clone().addScaledVector(fall, 0.012 + 0.014 * n).add(V(wave * (n % 2 ? -1 : 1), -len * k, wave)))];
-  // Each lock is a clump of fine strands that share a root and separate toward the tips.
-  const tone = new THREE.Color(0x1a0d07).lerp(new THREE.Color(0x4a2816), Math.random() ** 2);
-  const strands = [...Array(9)].map(() => {
-    const side = V(rand(-1, 1), rand(-1, 1), rand(-1, 1)).multiplyScalar(0.0065);
-    const curve = new THREE.CatmullRomCurve3(pts.map((q, k) => q.clone().add(side).add(V(rand(-1, 1), rand(-1, 1), rand(-1, 1)).multiplyScalar(0.004 * Math.max(0, k - 2)))));
-    curve.getUtoTmapping = u => u; // more segments where it bends over the skull, fewer in the straight fall
-    const rad = rand(0.0012, 0.002), g = new THREE.TubeGeometry(curve, 22, rad, 3), a = g.attributes.position, shade = rand(0.6, 1.5), col = [];
-    for (let k = 0; k < a.count; k++) { // taper, and sun-lighten the ends
-      const t = Math.floor(k / 4) / 22, c = curve.getPointAt(t), v = V(a.getX(k), a.getY(k), a.getZ(k)).lerp(c, t * t * 0.85), l = shade * (0.7 + 0.8 * t);
-      a.setXYZ(k, v.x, v.y, v.z);
-      col.push(tone.r * l, tone.g * l, tone.b * l);
+// The mohawk: spiked locks from the hairline over the crown to the nape, each a few hundred strands that gather toward a point.
+M.hair.onBeforeCompile = sh => { // hairs thinner than a pixel catch stray glints that the bloom would blow up into stars
+  sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight = min(outgoingLight, vec3(.9));\n#include <opaque_fragment>');
+};
+const locks = [], LOCKS = 38, RINGS = 9, RED = new THREE.Color(0.5, 0.006, 0.01), TIP = new THREE.Color(0.95, 0.035, 0.02);
+for (let i = 0; i < LOCKS; i++) {
+  const f = i / (LOCKS - 1), arc = lerp(0.84, 3.6, f), at = (x, a) => skull(V(x, Math.sin(a), Math.cos(a))), root = at(0, arc);
+  const lean = lerp(1.2, 3.25, f ** 1.15) + rand(-0.06, 0.06), up = V(rand(-0.07, 0.07), Math.sin(lean), Math.cos(lean)).normalize();
+  const tall = lerp(0.1, 0.14, Math.sin(Math.min(1, f * 1.9) * Math.PI / 2)) * (1 - 0.6 * THREE.MathUtils.smoothstep(f, 0.45, 1)) * rand(0.88, 1.08);
+  const wide = 0.2 * Math.min(1, 0.55 + f * 3) * (1 - 0.35 * THREE.MathUtils.smoothstep(f, 0.6, 1)), sweep = V(rand(-0.008, 0.008), -0.004, -rand(0.008, 0.022));
+  const pos = [], nor = [], tan = [], col = [], idx = [], p = V(), next = V(), dir = V(), a = V(), b = V(), n = V(), tone = new THREE.Color();
+  for (let k = 0; k < 250; k++) {
+    const x = (Math.random() + Math.random() - 1) * wide, from = at(x, arc + rand(-0.055, 0.055));
+    if (from.z < 0 && from.y > 0.153 && from.y < 0.191) continue; // under the bandana
+    const off = from.sub(root), stray = Math.random() < 0.06, len = tall * (stray ? rand(0.6, 1.1) : 1 - 0.28 * Math.random() ** 2), gather = stray ? -0.3 : rand(0.68, 0.9);
+    const wob = V(rand(-1, 1), rand(-1, 1), rand(-1, 1)).multiplyScalar(stray ? 0.012 : 0.0028), phase = rand(0, 6), thick = rand(0.00032, 0.00052), shade = rand(0.65, 1.25), fade = rand(-0.1, 0.1);
+    const path = (t, out) => out.copy(off).multiplyScalar(1 - gather * t ** 1.3).addScaledVector(up, len * t).addScaledVector(sweep, t * t).addScaledVector(wob, t * Math.sin(phase + t * 5));
+    const base = pos.length / 3;
+    for (let j = 0; j < RINGS; j++) {
+      const t = j / (RINGS - 1), red = THREE.MathUtils.smoothstep(t + fade, 0.24, 0.8), size = thick * (1 - 0.75 * t ** 3);
+      path(t, p);
+      dir.copy(path(t + 0.02, next)).sub(p).normalize();
+      a.set(0, 0, 1).cross(dir).normalize();
+      b.copy(dir).cross(a);
+      tone.setRGB(0.01, 0.007, 0.008).lerp(RED, red).lerp(TIP, THREE.MathUtils.smoothstep(t + fade, 0.7, 1.05)); // black roots to red tips
+      const deep = shade * lerp(0.5 + 0.5 * Math.min(1, Math.abs(x) / wide * 1.8), 1, t); // less light reaches the middle of the lock
+      for (let c = 0; c < 3; c++) {
+        const w = c * Math.PI * 2 / 3;
+        n.copy(a).multiplyScalar(Math.cos(w)).addScaledVector(b, Math.sin(w));
+        pos.push(p.x + n.x * size, p.y + n.y * size, p.z + n.z * size);
+        n.multiplyScalar(0.55).add(next.set(x / wide * 1.1, 0, off.z * 12)).addScaledVector(dir, -n.dot(dir));
+        if (n.lengthSq() < 0.02) n.copy(a);
+        n.normalize(); // shade the lock as one soft volume, not as loose wires
+        nor.push(n.x, n.y, n.z);
+        tan.push(dir.x, dir.y, dir.z, 1);
+        col.push(tone.r * deep, tone.g * deep, tone.b * deep);
+        if (j) { const q = base + j * 3, d = (c + 1) % 3; idx.push(q + c - 3, q + d - 3, q + c, q + d - 3, q + d, q + c); }
+      }
     }
-    return g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  });
-  const m = add(head, mergeGeometries(strands), M.hair, root.x, root.y, root.z);
-  locks.push({ m, lag: rand(0.25, 0.7), swing: rand(0.7, 1.2) });
+  }
+  const g = new THREE.BufferGeometry().setIndex(idx);
+  for (const [name, list, size] of [['position', pos, 3], ['normal', nor, 3], ['tangent', tan, 4], ['color', col, 3]]) g.setAttribute(name, new THREE.Float32BufferAttribute(list, size));
+  locks.push({ m: add(head, g, M.hair, root.x, root.y, root.z), lag: rand(0.1, 0.2) + 0.1 * f, swing: rand(0.8, 1.2) });
 }
 
 // Limbs
@@ -986,9 +1032,9 @@ function pose(t) {
   torso.rotation.set(-0.05 + bang * 0.025, Math.sin(beat * Math.PI / 4) * 0.13, Math.sin(beat * Math.PI / 2) * 0.035);
   const nod = b => 0.12 + 0.17 * Math.cos(b * Math.PI * 2);
   head.rotation.set(nod(beat), Math.sin(beat * Math.PI / 4) * 0.25 + 0.12, Math.sin(beat * Math.PI / 2) * 0.1);
-  for (const { m, lag, swing } of locks) { // hair hangs toward gravity and arrives late
-    m.rotation.x = -nod(beat - lag * 0.5) * 0.9 * swing;
-    m.rotation.z = -Math.sin((beat - lag) * Math.PI / 2) * 0.14 * swing;
+  for (const { m, lag, swing } of locks) { // stiff with hairspray: it only whips a little behind the head
+    m.rotation.x = (nod(beat - lag) - nod(beat)) * 0.45 * swing;
+    m.rotation.z = -Math.sin((beat - lag) * Math.PI / 2) * 0.05 * swing;
   }
 
   // Fretting hand: one finger per fret, tips on the real string
